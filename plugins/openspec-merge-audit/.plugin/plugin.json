@@ -23,13 +23,6 @@
           "minItems": 1,
           "default": [
             {
-              "store_repo": "chriszhang08/ekkos-planner",
-              "repos": [
-                "chriszhang08/project-ekko-mobile",
-                "chriszhang08/project-ekko-chatbot"
-              ]
-            },
-            {
               "store_repo": "chriszhang08/odysseus-planner",
               "repos": ["chriszhang08/odysseus"]
             }
