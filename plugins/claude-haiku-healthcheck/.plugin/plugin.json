@@ -36,10 +36,6 @@
           "type": "string",
           "default": "openspec validate",
           "description": "Substring of the failing CI step name that counts as a validate failure."
-        },
-        "github_secret": {
-          "type": "string",
-          "default": "GITHUB_TOKEN"
         }
       }
     }

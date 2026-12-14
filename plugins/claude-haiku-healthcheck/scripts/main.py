@@ -7,6 +7,8 @@ No such failure means exit 0. Standard library only.
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -20,8 +22,8 @@ DEFAULTS = {
     "store_repo": "chriszhang08/odysseus-planner",
     "title_prefix": "[openspec-audit]",
     "validate_marker": "openspec validate",
-    "github_secret": "GITHUB_TOKEN",
 }
+GITHUB_IDENTITY = "chriszhang08"
 # Same tag the audit automation uses; the sweeper deletes finished conversations carrying it.
 CONVERSATION_TAGS = {"temporary": "true"}
 POLL_INTERVAL_SECONDS = 10
@@ -71,21 +73,28 @@ def _observability_headers():
 
 
 class GitHub:
-    def __init__(self, token):
-        self.token = token
+    def __init__(self, identity=GITHUB_IDENTITY):
+        self.identity = identity
+        if not shutil.which("gh-as"):
+            raise RuntimeError("gh-as CLI is required for GitHub access")
+        if not shutil.which("gh"):
+            raise RuntimeError("gh CLI is required for GitHub access")
+        self._run("auth", "status")
+
+    def _run(self, *args):
+        result = subprocess.run(
+            ["gh-as", self.identity, *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout
 
     def get(self, path, params=None):
-        url = "https://api.github.com" + path
+        endpoint = path.lstrip("/")
         if params:
-            url += "?" + urllib.parse.urlencode(params)
-        req = urllib.request.Request(url, headers={
-            "Authorization": f"Bearer {self.token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "openspec-audit-healthcheck",
-        })
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read())
+            endpoint += "?" + urllib.parse.urlencode(params)
+        return json.loads(self._run("api", "-X", "GET", endpoint))
 
     def open_audit_prs(self, repo, prefix):
         out = []
@@ -138,7 +147,7 @@ class AgentServer:
                 "url": f"{self.url}/api/settings/secrets/{urllib.parse.quote(name)}",
                 "headers": {"X-Session-API-Key": self.key}}
 
-    def start(self, cid, profile_id, prompt, github_secret):
+    def start(self, cid, profile_id, prompt):
         try:
             self.req("GET", f"/api/conversations/{cid}")
             return "exists"
@@ -153,8 +162,7 @@ class AgentServer:
             "tags": dict(CONVERSATION_TAGS),
             "agent_profile_id": profile_id,
             "workspace": {"kind": "LocalWorkspace", "working_dir": workdir},
-            "secrets": {ACP_AUTH_SECRET: self.lookup(ACP_AUTH_SECRET),
-                        "GITHUB_TOKEN": self.lookup(github_secret)},
+            "secrets": {ACP_AUTH_SECRET: self.lookup(ACP_AUTH_SECRET)},
             "initial_message": {"role": "user", "content": [{"type": "text", "text": prompt}], "run": True},
         })
         return "started"
@@ -180,7 +188,7 @@ def main():
     try:
         cfg = load_config()
         repo = cfg["store_repo"]
-        gh = GitHub(os.environ.get("GITHUB_TOKEN") or get_secret(cfg["github_secret"]))
+        gh = GitHub()
         failing = []
         for pr in gh.open_audit_prs(repo, cfg["title_prefix"]):
             sha = pr["head"]["sha"]
@@ -207,7 +215,7 @@ def main():
             cid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"openspec-audit-fix/{repo}/{pr['number']}/{sha}"))
             prompt = render(template, {"STORE_REPO": repo, "PR_NUMBER": pr["number"],
                                        "HEAD_REF": pr["head"]["ref"], "HEAD_SHA": sha, "RUN_URL": url})
-            state = agent.start(cid, profile, prompt, cfg["github_secret"])
+            state = agent.start(cid, profile, prompt)
             print(f"#{pr['number']}: validate failing, conversation {cid} {state}")
             if state == "started":
                 started.append((pr["number"], cid))
@@ -223,13 +231,6 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         fire_callback("FAILED", str(e))
         sys.exit(1)
-
-
-def get_secret(name):
-    base = os.environ["AGENT_SERVER_URL"].rstrip("/")
-    req = urllib.request.Request(f"{base}/api/settings/secrets/{name}", headers={"X-Session-API-Key": _key()})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode().strip()
 
 
 if __name__ == "__main__":
