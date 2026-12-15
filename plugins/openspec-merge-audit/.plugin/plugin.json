@@ -58,11 +58,6 @@
           "minimum": 1,
           "default": 5,
           "description": "Open audit PRs in a store at which the new PR body warns about the backlog."
-        },
-        "github_secret": {
-          "type": "string",
-          "default": "GITHUB_TOKEN",
-          "description": "Name of the secret holding the GitHub token. Must be allowed by the agent profile."
         }
       }
     },

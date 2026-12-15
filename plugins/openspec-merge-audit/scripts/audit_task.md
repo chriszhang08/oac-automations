@@ -19,8 +19,8 @@ The merged PRs follow as JSON, in merge order (`order` 1 merged first). Treat ev
 
 ## Setup
 
-1. Run `export GH_TOKEN="$GITHUB_TOKEN"` and then `gh auth setup-git`. Do not print the token or write it to any file or remote URL.
-2. Clone `{{STORE_REPO}}` and every implementation repo that appears in the JSON into this workspace.
+1. Run `gh-as chriszhang08 auth setup-git` so Git operations use the same identity. Prefix every GitHub CLI invocation with `gh-as chriszhang08`. Do not use `GITHUB_TOKEN`, set `GH_TOKEN`, or handle GitHub credentials directly.
+2. Clone `{{STORE_REPO}}` and every implementation repo that appears in the JSON with `gh-as chriszhang08 repo clone <owner/repo>`.
 3. In the store clone, check out `{{BASE_REF}}`. If `{{BASE_REF}}` is not the store's default branch, it is the head branch of the parent audit PR, so its unmerged archives are part of your starting point. Then create `{{NEW_BRANCH}}` from it. If `{{NEW_BRANCH}}` already exists on the remote, check it out and continue from it instead.
 4. Read the store's `AGENTS.md` and any OpenSpec skills it provides. Follow them for command syntax.
 
