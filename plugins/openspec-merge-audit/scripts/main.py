@@ -15,6 +15,8 @@ script resolves its base deterministically and hands it to the agent.
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -41,30 +43,18 @@ DEFAULTS = {
     "window_minutes": 60,
     "overlap_minutes": 10,
     "stack_warn_depth": 5,
-    "github_secret": "GITHUB_TOKEN",
 }
+GITHUB_IDENTITY = "chriszhang08"
+ACP_AUTH_SECRET = "CLAUDE_CODE_OAUTH_TOKEN"
 
 
 # --------------------------------------------------------------------------
-# Environment helpers (secrets, callback, state)
+# Environment helpers (callback, state)
 # --------------------------------------------------------------------------
 
 
 def _session_key():
     return os.environ.get("SESSION_API_KEY") or os.environ.get("OH_SESSION_API_KEYS_0", "")
-
-
-def get_secret(name):
-    """Fetch a named secret from the agent server (local) or the OpenHands API (cloud)."""
-    url = os.environ.get("AGENT_SERVER_URL", "").rstrip("/")
-    if url:
-        url = f"{url}/api/settings/secrets/{name}"
-    else:
-        api = os.environ["OPENHANDS_CLOUD_API_URL"].rstrip("/")
-        url = f"{api}/api/v1/sandboxes/{os.environ['SANDBOX_ID']}/settings/secrets/{name}"
-    req = urllib.request.Request(url, headers={"X-Session-API-Key": _session_key()})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode().strip()
 
 
 def fire_callback(status="COMPLETED", error=None):
@@ -153,25 +143,28 @@ class StateStore:
 
 
 class GitHub:
-    def __init__(self, token, api="https://api.github.com"):
-        self.token = token
-        self.api = api.rstrip("/")
+    def __init__(self, identity=GITHUB_IDENTITY):
+        self.identity = identity
+        if not shutil.which("gh-as"):
+            raise RuntimeError("gh-as CLI is required for GitHub access")
+        if not shutil.which("gh"):
+            raise RuntimeError("gh CLI is required for GitHub access")
+        self._run("auth", "status")
+
+    def _run(self, *args):
+        result = subprocess.run(
+            ["gh-as", self.identity, *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout
 
     def get(self, path, params=None):
-        url = self.api + path
+        endpoint = path.lstrip("/")
         if params:
-            url += "?" + urllib.parse.urlencode(params)
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": "openspec-merge-audit",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read())
+            endpoint += "?" + urllib.parse.urlencode(params)
+        return json.loads(self._run("api", "-X", "GET", endpoint))
 
     def default_branch(self, repo):
         return self.get(f"/repos/{repo}")["default_branch"]
@@ -281,29 +274,16 @@ class AgentServer:
             raise RuntimeError("no agent profile selected and none active")
         return active
 
-    def _secrets(self, profile_id, github_secret):
-        listing = self._req(
-            "GET", "/api/settings/secrets?" + urllib.parse.urlencode({"agent_profile_id": profile_id})
-        ) or {}
-        out = {}
-        for item in listing.get("secrets", []):
-            out[item["name"]] = {
+    def _secrets(self):
+        return {
+            ACP_AUTH_SECRET: {
                 "kind": "LookupSecret",
-                "url": f"{self.url}/api/settings/secrets/{urllib.parse.quote(item['name'])}",
+                "url": f"{self.url}/api/settings/secrets/{ACP_AUTH_SECRET}",
                 "headers": {"X-Session-API-Key": self.key},
             }
-        # The task and prompt always refer to GITHUB_TOKEN, whatever the secret is named here.
-        if github_secret != "GITHUB_TOKEN":
-            out["GITHUB_TOKEN"] = {
-                "kind": "LookupSecret",
-                "url": f"{self.url}/api/settings/secrets/{urllib.parse.quote(github_secret)}",
-                "headers": {"X-Session-API-Key": self.key},
-            }
-        if "GITHUB_TOKEN" not in out:
-            raise RuntimeError("agent profile does not expose GITHUB_TOKEN")
-        return out
+        }
 
-    def start(self, conversation_id, profile_id, prompt, workdir, secret_name):
+    def start(self, conversation_id, profile_id, prompt, workdir):
         """Start the conversation once. Safe to call again with the same id."""
         if self.status(conversation_id) is not None:
             return "exists"
@@ -316,9 +296,7 @@ class AgentServer:
             "tags": dict(CONVERSATION_TAGS),
             "agent_profile_id": profile_id,
             "workspace": {"kind": "LocalWorkspace", "working_dir": workdir},
-            # Every secret the agent profile lists, fetched lazily by the agent
-            # server. The automation does not restrict which secrets those are.
-            "secrets": self._secrets(profile_id, secret_name),
+            "secrets": self._secrets(profile_id),
             "initial_message": {
                 "role": "user",
                 "content": [{"type": "text", "text": prompt}],
@@ -533,7 +511,7 @@ def process_store(store, state, now, gh, agent, cfg, profile_id, dry_run=False, 
         name.replace("/", "_"),
         branch[len(BRANCH_PREFIX):],
     )
-    result = agent.start(conv_id, profile_id, task, workdir, cfg["github_secret"])
+    result = agent.start(conv_id, profile_id, task, workdir)
     print(f"[{name}] conversation {conv_id}: {result}")
 
     s["last_poll_ts"] = iso(now)
@@ -572,7 +550,7 @@ def main(argv=None):
     errors = []
     try:
         cfg = load_config()
-        gh = GitHub(get_secret(cfg["github_secret"]))
+        gh = GitHub()
         agent_url = os.environ.get("AGENT_SERVER_URL", "")
         if not agent_url:
             raise RuntimeError("AGENT_SERVER_URL is not set; only a local Agent Canvas is supported")

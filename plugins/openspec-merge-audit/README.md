@@ -23,7 +23,7 @@ curl -X POST "$AUTOMATION_HOST/api/automation/v1/plugin-spec" \
        "plugin":{"source":"github:chriszhang08/oac-automations","repo_path":"plugins/openspec-merge-audit"}}'
 ```
 
-Config defaults (stores, windows, secret name) come from `.plugin/plugin.json`.
+Config defaults (stores and polling windows) come from `.plugin/plugin.json`. The poller and spawned audit agent use `gh-as chriszhang08` for GitHub access; neither needs a `GITHUB_TOKEN` secret. The conversation receives only `CLAUDE_CODE_OAUTH_TOKEN` for its ACP agent authentication.
 
 ## Test
 

@@ -47,8 +47,8 @@ class FakeAgent:
     def status(self, cid):
         return self.statuses.get(cid)
 
-    def start(self, cid, profile, prompt, workdir, secret):
-        self.started.append({"id": cid, "prompt": prompt, "workdir": workdir, "secret": secret})
+    def start(self, cid, profile, prompt, workdir):
+        self.started.append({"id": cid, "prompt": prompt, "workdir": workdir})
         return "started"
 
 
@@ -162,7 +162,6 @@ class ProcessStoreTests(unittest.TestCase):
         task = agent.started[0]["prompt"]
         self.assertIn("`openspec-audit/20261112T080000Z`", task)
         self.assertIn("#5", task)
-        self.assertEqual(agent.started[0]["secret"], "GITHUB_TOKEN")
         s = state["stores"][STORE]
         self.assertEqual(s["handled"], [f"{IMPL}#10", f"{IMPL}#11"])
         self.assertNotIn("pending_branch", s)
@@ -225,17 +224,18 @@ class StartBodyTests(unittest.TestCase):
             def status(self, cid):
                 return None
 
-            def _secrets(self, profile_id, github_secret):
-                return {}
+            def _secrets(self, profile_id):
+                return {"CLAUDE_CODE_OAUTH_TOKEN": {"kind": "LookupSecret"}}
 
             def _req(self, method, path, body=None):
                 sent.append((method, path, body))
 
         import tempfile
-        A("http://x", "k").start("cid", "pid", "task", tempfile.mkdtemp(), "GITHUB_TOKEN")
+        A("http://x", "k").start("cid", "pid", "task", tempfile.mkdtemp())
         body = sent[-1][2]
         self.assertEqual(sent[-1][:2], ("POST", "/api/conversations"))
         self.assertEqual(body["tags"], {"temporary": "true"})
+        self.assertEqual(set(body["secrets"]), {"CLAUDE_CODE_OAUTH_TOKEN"})
 
 
 class ConfigTests(unittest.TestCase):
