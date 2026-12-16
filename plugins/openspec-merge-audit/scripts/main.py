@@ -274,7 +274,7 @@ class AgentServer:
             raise RuntimeError("no agent profile selected and none active")
         return active
 
-    def _secrets(self):
+    def _secrets(self, profile_id=None):
         return {
             ACP_AUTH_SECRET: {
                 "kind": "LookupSecret",
