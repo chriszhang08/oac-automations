@@ -10,3 +10,5 @@ OpenHands plugin-spec automations.
 | [`delete-old-conversations`](plugins/delete-old-conversations) | Mondays 03:00 UTC: deletes conversations not updated in 14 days. |
 
 The two `delete-*` plugins are copies of automations that are already deployed as raw tarballs. Their manifests are not deployed or tested; the live automations still run the tarball versions.
+
+Agent profiles (secret and MCP boundaries) are in [`profiles/`](profiles).
