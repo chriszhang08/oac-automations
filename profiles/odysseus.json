@@ -1,0 +1,24 @@
+{
+  "schema_version": 4,
+  "agent_kind": "acp",
+  "name": "odysseus",
+  "mcp_server_refs": [],
+  "secret_refs": [
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ODYSSEUS_PUBLICATION_CREDENTIAL",
+    "ODYSSEUS_URL",
+    "ODY_RAILWAY_TOKEN"
+  ],
+  "integration_refs": [],
+  "sandbox": null,
+  "sandbox_grouping_strategy": null,
+  "sandbox_permission_level": null,
+  "acp_server": "claude-code",
+  "acp_model": "sonnet",
+  "acp_effort": "medium",
+  "acp_session_mode": null,
+  "acp_prompt_timeout": 1800.0,
+  "acp_startup_timeout": 90.0,
+  "acp_command": null,
+  "acp_args": null
+}
